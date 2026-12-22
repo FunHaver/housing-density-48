@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document</title>
+</head>
+<body>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.css" />
+<div id="map" style="height: 400px"></div>
+<script type="module">
+  import * as maplibregl from 'https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.mjs';
+  
+  let selectedBlocks = [];
+  const style = {
+    version: 8,
+    sources: {
+      osm: {
+        type: "raster",
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      },
+    },
+    layers: [{ id: "osm", type: "raster", source: "osm" }],
+  };
+  const map = new maplibregl.Map({
+      container: 'map', 
+      style: style,
+      center: [-87.657, 41.984], 
+      zoom: 14, 
+  });
+
+  map.on("load", () => {
+    map.addSource("blocks", { type: "geojson", data: "area.geojson" });
+
+    let selectedBlocks = [];
+    map.addLayer({
+      id: "block-fill", type: "fill", source: "blocks",
+      paint: { "fill-color": "#000000", "fill-opacity": 0.05 },
+    });
+
+    map.addLayer({
+      id: "block-selected", type: "fill", source: "blocks",
+      filter: ["in", ["get", "GEOID20"], ["literal", selectedBlocks]],
+      paint: { "fill-color": "#ffffff", "fill-opacity": 0.75 },
+    });
+
+    map.addLayer({
+      id: "block-lines", type: "line", source: "blocks",
+      paint: { "line-color": "#333333", "line-width": 1 },
+    });
+  });
+
+  map.on("click", "block-fill", e => {
+    const selectedBoxID = e.features[0].properties["GEOID20"];
+    if(selectedBlocks.indexOf(selectedBoxID) == -1){
+      selectedBlocks.push(selectedBoxID);
+    }
+    map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]])
+  })
+    
+</script>
+</body>
+</html>
+
