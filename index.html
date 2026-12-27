@@ -7,18 +7,29 @@
 </head>
 <body>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.css" />
-  <button id="selectAllBtn">Select All Census Blocks</button>
-  <button id="clearAllBtn">Clear All Census Blocks</button>
-  <input type="radio" name="clickSetting" id="addBlockClick" checked>
-  <label for="addBlock">Click to add blocks</label>
-  <input type="radio" name="clickSetting" id="subtractBlockClick">
-  <label for="subtractBlock">Click to subtract blocks</label>
-  <div id="map" style="height: 400px"></div>
+  <div class="controls">
+    <button id="selectAllBtn">Select All Census Blocks</button>
+    <button id="clearAllBtn">Clear All Census Blocks</button>
+    <label for="addBlock">Click to add blocks</label>
+    <input type="radio" name="clickSetting" id="addBlockClick" checked>
+    
+    <label for="subtractBlock">Click to subtract blocks</label>
+    <input type="radio" name="clickSetting" id="subtractBlockClick">
+    
+    <label for="addressField">Search for an address</label>
+    <input type="text" name="addressQuery" id="addressField">
+
+    <button>Search</button>
+  </div>
+  <p><b>Units per acre: <span id="densityValue"></span></b></p>
+  <div id="map" style="height: 600px"></div>
+
 <script type="module">
   import * as maplibregl from 'https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.mjs';
   
   let selectedBlocks = [];
   let mapFeatures = {};
+  let addressData = {};
   let adding = true;
   const metersPerAcre = 4046.856;
   const style = {
@@ -53,7 +64,7 @@
     map.addLayer({
       id: "block-selected", type: "fill", source: "blocks",
       filter: ["in", ["get", "GEOID20"], ["literal", selectedBlocks]],
-      paint: { "fill-color": "#ffffff", "fill-opacity": 0.75 },
+      paint: { "fill-color": "#ffffff", "fill-opacity": 0.5 },
     });
 
     map.addLayer({
@@ -61,13 +72,18 @@
       paint: { "line-color": "#333333", "line-width": 1 },
     });
     let mapData = await map.getSource("blocks").getData();
+    let addressReq = await fetch("address_data.json");
+    let addressDataBody = await addressReq.text();
+    addressData = JSON.parse(addressDataBody);
     mapData.features.forEach(feature => {  
       mapFeatures[feature.properties["GEOID20"]] = {
           "aland": feature.properties["aland"],
           "density_per_acre": feature.properties["density"],
-          "units": feature.properties["units"]
+          "units": feature.properties["units"],
+          "addresses": addressData[feature.properties["GEOID20"]]["addresses"]
         }
     })
+    console.log(mapFeatures);
   });
 
   map.on("click", "block-fill", e => {
@@ -84,18 +100,27 @@
     calculateDensity(selectedBlocks);
   })
 
+  let getAddresses = function(geoID) {
+    return addressData[geoID]["addresses"]
+  }
+
   let calculateDensity = function(blockIDs) {
     let unitCt = 0;
     let squareMetersCt = 0;
+    let display = document.getElementById("densityValue");
     blockIDs.forEach(blockID => {
       squareMetersCt += mapFeatures[blockID].aland;
       unitCt += mapFeatures[blockID].units;
     });
     if(squareMetersCt > 0){
-      console.log("Units per acre: " + (unitCt * metersPerAcre)/squareMetersCt);
+      display.innerText = `${(unitCt * metersPerAcre)/squareMetersCt}`;
     } else {
-      console.log("No census blocks selected");
+      display.innerText = "No census blocks selected";
     }
+    if(mapFeatures !== undefined){
+      updateList();
+    }
+
   }
 
   let selectAll = function() {
