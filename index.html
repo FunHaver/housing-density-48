@@ -28,12 +28,6 @@
       <input type="radio" name="clickSetting" id="subtractBlockClick">
       <label for="subtractBlock">Subtract</label>
     </section>
-    <section class="search-form">
-      <h3>Find census block by address</h3>
-      <label for="addressField">Address</label>
-      <input type="text" name="addressQuery" id="addressField">
-      <button>Search</button>
-    </section>
    
     <section class="quick-buttons">
       <h3>Bulk Selections</h3>
@@ -134,7 +128,7 @@
       if(adding && foundIdx == -1){
         addBlock(selectedBoxID);
       } else if(!adding && foundIdx > -1){
-        removeBlock(selectedBoxID);
+        removeBlock(selectedBoxID, foundIdx);
       }
 
       map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]]);
@@ -159,7 +153,7 @@
         display.innerText = "No census blocks selected";
       }
       if(mapFeatures !== undefined){
-        updateList();
+        //updateList();
       }
 
     }
@@ -169,9 +163,9 @@
       selectedBlocks.push(key);
     }
 
-    let removeBlock = function(key) {
+    let removeBlock = function(key,idx) {
       mapFeatures[key].selected = false;
-      selectedBlocks.splice(foundIdx, 1);
+      selectedBlocks.splice(idx, 1);
     }
 
     let selectAll = function() {
@@ -185,10 +179,11 @@
     }
 
     let clearAll = function() {
-      Object.keys(mapFeatures).forEach(key => {
-        removeBlock(key);
+      selectedBlocks.forEach(id => {
+        mapFeatures[id].selected = false;
       })
 
+      selectedBlocks = [];
       map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]]);
       calculateDensity(selectedBlocks);  
     }
