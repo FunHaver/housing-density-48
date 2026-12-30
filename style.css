@@ -1,5 +1,6 @@
 .flex-main {
   display: flex;
+  margin-bottom: 30px;
 }
 
 header {
@@ -29,6 +30,10 @@ header {
 
 .mobile-menu {
   display: none;
+}
+
+#recenterMap {
+  margin-top: 5px;
 }
 
 @media (max-width: 767px) {
