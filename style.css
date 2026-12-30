@@ -1,0 +1,49 @@
+.flex-main {
+  display: flex;
+}
+
+.controls {
+  margin-left: 15px;
+  margin-right: 15px;
+  max-width: 300px;
+}
+
+.click-control {
+  label {
+    display: inline-block;
+  }
+}
+
+.quick-buttons {
+  button {
+    margin-top: 5px;
+    margin-bottom: 5px;
+  }
+}
+
+.mobile-menu {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mobile-menu {
+    display: block;
+    margin: 0px 15px;
+  }
+
+
+  .flex-main {
+    flex-direction: column;
+  }
+
+  .controls {
+    overflow: hidden;
+    height: 0vh;
+    transition: height 0.5s ease-out;
+    max-width: none;
+  }
+
+  .show-controls {
+    height: 85vh;
+  }
+}

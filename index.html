@@ -6,24 +6,43 @@
   <title>Document</title>
 </head>
 <body>
+  
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.css" />
-  <div class="controls">
-    <button id="selectAllBtn">Select All Census Blocks</button>
-    <button id="clearAllBtn">Clear All Census Blocks</button>
-    <label for="addBlock">Click to add blocks</label>
-    <input type="radio" name="clickSetting" id="addBlockClick" checked>
-    
-    <label for="subtractBlock">Click to subtract blocks</label>
-    <input type="radio" name="clickSetting" id="subtractBlockClick">
-    
-    <label for="addressField">Search for an address</label>
-    <input type="text" name="addressQuery" id="addressField">
-
-    <button>Search</button>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="pico.min.css" />
+  <header>
+    <h1>48th Ward Housing Density Map</h1>
+    </header>
+  <main class="flex-main">
+  <div class="controls" id="controls">
+    <h2>Controls</h2>
+    <section class="click-control">
+      <h3>Click Setting</h3>
+      <input type="radio" name="clickSetting" id="addBlockClick" checked>
+      <label for="addBlock">Add</label>
+      
+      <input type="radio" name="clickSetting" id="subtractBlockClick">
+      <label for="subtractBlock">Subtract</label>
+    </section>
+    <section class="search-form">
+      <h3>Find census block by address</h3>
+      <label for="addressField">Address</label>
+      <input type="text" name="addressQuery" id="addressField">
+      <button>Search</button>
+    </section>
+   
+    <section class="quick-buttons">
+      <h3>Bulk Selections</h3>
+      <button id="selectAllBtn">Select All Census Blocks</button>
+      <button id="clearAllBtn">Clear All Census Blocks</button>
+    </section>
   </div>
-  <p><b>Units per acre: <span id="densityValue"></span></b></p>
+  <button class="mobile-menu" aria-label="Open Controls" id="mobileControlButton">Open Controls ↓</button>
+  <div class="container">
+    <p><b>Units per acre: <span id="densityValue">No census blocks selected</span></b></p>
   <div id="map" style="height: 600px"></div>
-
+  </div>
+  </main>
 <script type="module">
   import * as maplibregl from 'https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.mjs';
   
@@ -31,6 +50,8 @@
   let mapFeatures = {};
   let addressData = {};
   let adding = true;
+  let mobileControlsVisible = false;
+
   const metersPerAcre = 4046.856;
   const style = {
     version: 8,
@@ -151,13 +172,27 @@
       }
     }
   }
+
+  let toggleMobileControls = function(e) {
+    const controls = document.getElementById("controls");
+    if(mobileControlsVisible) {
+      controls.classList.remove("show-controls");
+      e.target.setAttribute("aria-label","Open Controls");
+      e.target.innerText = "Open Controls ↓";
+      mobileControlsVisible = false;
+    } else {
+      controls.classList.add("show-controls");
+      e.target.setAttribute("aria-label","Close Controls");
+      e.target.innerText = "Close Controls ↑";
+      mobileControlsVisible = true;
+    }
+  }
   
   document.getElementById("selectAllBtn").addEventListener("click", selectAll);
   document.getElementById("clearAllBtn").addEventListener("click", clearAll);
   document.getElementById("addBlockClick").addEventListener("click", setClickSetting);
   document.getElementById("subtractBlockClick").addEventListener("click", setClickSetting);
-
+  document.getElementById("mobileControlButton").addEventListener("click", toggleMobileControls)
 </script>
 </body>
 </html>
-
