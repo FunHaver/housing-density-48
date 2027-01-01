@@ -27,4 +27,4 @@ print(merged["units"].sum())
 
 out = merged[["GEOID20", "units", "aland", "density", "geometry"]]
 out = out.to_crs(4326)
-out.to_file("area.geojson", driver="GeoJSON")
+out.to_file("area.json", driver="GeoJSON")

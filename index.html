@@ -121,7 +121,6 @@
     };
 
     const buildAddressIndex = function() {
-      debugger;
       addressIndex = [];
       Object.entries(mapFeatures).forEach(([geoid, block]) => {
         const addresses = Array.isArray(block.addresses) ? block.addresses : [];
@@ -159,7 +158,7 @@
     });
 
     map.on("load", async () => {
-      map.addSource("blocks", { type: "geojson", data: "area.geojson" });
+      map.addSource("blocks", { type: "geojson", data: "area.json" });
 
       selectedBlocks = [];
       map.addLayer({
