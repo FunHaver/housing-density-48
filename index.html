@@ -10,8 +10,6 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="pico.min.css" />
-  <link href="https://cdn.jsdelivr.net/npm/simple-datatables@10.4/dist/style.css" rel="stylesheet" type="text/css">
-  <script src="https://cdn.jsdelivr.net/npm/simple-datatables@10.4" type="text/javascript" ></script>
 
   <header>
     <h1>48th Ward Housing Density Map</h1>
@@ -22,7 +20,7 @@
     <h2>Controls</h2>
     <section class="click-control">
       <h3>Click Setting</h3>
-      <input type="radio" name="clickSetting" id="addBlockClick">
+      <input type="radio" name="clickSetting" id="addBlockClick" checked>
       <label for="addBlock">Add</label>
       
       <input type="radio" name="clickSetting" id="subtractBlockClick">
@@ -34,18 +32,47 @@
       <button id="selectAllBtn">Select All Census Blocks</button>
       <button id="clearAllBtn">Clear All Census Blocks</button>
     </section>
+
+    <section class="filtered-selections">
+      <h3>Filtered Selections</h3>
+      <label for="filterMetricSelect">Metric</label>
+      <div class="filter-selection-row">
+        <select id="filterMetricSelect" name="filterMetricSelect">
+          <option value="units">housing units</option>
+          <option value="density_per_acre">housing unit density (per acre)</option>
+        </select>
+        <select id="filterComparisonSelect" name="filterComparisonSelect" aria-label="Comparison">
+          <option value="&gt;">&gt;</option>
+          <option value="&lt;">&lt;</option>
+        </select>
+        <input type="number" id="filterThresholdInput" name="filterThresholdInput" min="0" step="1" value="0" required inputmode="numeric">
+      </div>
+      <button id="filterSelectBtn" type="button">Select</button>
+    </section>
+
+    <section class="address-search">
+      <h3>Highlight Census Block by Address</h3>
+      <label for="addressSearchInput">Address</label>
+      <input type="search" id="addressSearchInput" name="addressSearchInput" placeholder="e.g. 5000 N Broadway" autocomplete="off">
+      <button id="addressSearchBtn" type="button">Search</button>
+      <ul id="addressSearchResults" class="address-search-results"></ul>
+    </section>
   </div>
   <button class="mobile-menu" aria-label="Open Controls" id="mobileControlButton">Open Controls ↓</button>
     <div class="container">
       <p><b>Units per acre: <span id="densityValue">No census blocks selected</span></b></p>
       <div id="map" style="height: 600px"></div>
-        <button id="recenterMap">Recenter Map</button>
+        <div class="map-actions">
+          <button id="recenterMap">Recenter Map</button>
+          <button id="unhighlightBlockBtn" type="button" disabled>Unhighlight Block</button>
+        </div>
+      <section class="block-details">
+        <h3>Highlighted Census Block Details</h3>
+        <p id="blockDetailsStatus" class="block-details-status" aria-live="polite">Search for an address to see its census block attributes.</p>
+        <dl id="blockDetailsList" class="block-details-list"></dl>
+      </section>
     </div>
   </div>
-    <div class="data-container">
-      <h2>Census Blocks</h2>
-      <table id="censusTable"></table>
-    </div>
   </main>
   <script type="module" defer>
     import * as maplibregl from 'https://unpkg.com/maplibre-gl@^6.23.1/dist/maplibre-gl.mjs';
@@ -55,12 +82,60 @@
     let addressData = {};
     let adding = true;
     let mobileControlsVisible = false;
+    let addressIndex = [];
+    let displayedBlockGeoid = null;
 
+    const escapeHtml = function(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    };
 
-    let dataTable = new simpleDatatables.DataTable("#censusTable", {
-      searchable: false,
-      fixedHeight: true,
-    });
+    const normalizeText = function(value) {
+      return String(value || "")
+        .toLowerCase()
+        .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    };
+
+    const formatAddress = function(address) {
+      const parts = [];
+      if (address.housenumber) {
+        parts.push(String(address.housenumber));
+      }
+      if (address.street) {
+        parts.push(String(address.street));
+      }
+      let label = parts.join(" ").trim();
+      if (address.name) {
+        label = label ? `${label} (${address.name})` : String(address.name);
+      }
+      if (!label && address.id) {
+        label = String(address.id);
+      }
+      return label || "Unknown address";
+    };
+
+    const buildAddressIndex = function() {
+      debugger;
+      addressIndex = [];
+      Object.entries(mapFeatures).forEach(([geoid, block]) => {
+        const addresses = Array.isArray(block.addresses) ? block.addresses : [];
+        addresses.forEach(address => {
+          const label = formatAddress(address);
+          addressIndex.push({
+            geoid,
+            label,
+            searchText: normalizeText(label),
+            coordinates: Array.isArray(address.coordinates) ? address.coordinates : null
+          });
+        });
+      });
+    };
 
     const metersPerAcre = 4046.856;
     const mapStyle = {
@@ -86,7 +161,7 @@
     map.on("load", async () => {
       map.addSource("blocks", { type: "geojson", data: "area.geojson" });
 
-      let selectedBlocks = [];
+      selectedBlocks = [];
       map.addLayer({
         id: "block-fill", type: "fill", source: "blocks",
         paint: { "fill-color": "#000000", "fill-opacity": 0.05 },
@@ -99,8 +174,20 @@
       });
 
       map.addLayer({
+        id: "block-search-match", type: "fill", source: "blocks",
+        filter: ["==", ["get", "GEOID20"], ""],
+        paint: { "fill-color": "#f59f00", "fill-opacity": 0.65 },
+      });
+
+      map.addLayer({
         id: "block-lines", type: "line", source: "blocks",
         paint: { "line-color": "#333333", "line-width": 1 },
+      });
+
+      map.addLayer({
+        id: "block-search-outline", type: "line", source: "blocks",
+        filter: ["==", ["get", "GEOID20"], ""],
+        paint: { "line-color": "#d9480f", "line-width": 3 },
       });
 
       let mapData = await map.getSource("blocks").getData();
@@ -109,16 +196,18 @@
 
       addressData = JSON.parse(addressDataBody);
       mapData.features.forEach(feature => {  
-        mapFeatures[feature.properties["GEOID20"]] = {
+        const geoid = feature.properties["GEOID20"];
+        const blockAddressData = addressData[geoid] || { addresses: [] };
+        mapFeatures[geoid] = {
             "aland": feature.properties["aland"],
             "density_per_acre": feature.properties["density"],
             "units": feature.properties["units"],
-            "addresses": addressData[feature.properties["GEOID20"]]["addresses"],
+            "addresses": blockAddressData.addresses || [],
             "selected": false
           }
       })
 
-      console.log(mapFeatures);
+      buildAddressIndex();
     });
 
     map.on("click", "block-fill", e => {
@@ -135,27 +224,92 @@
       calculateDensity(selectedBlocks);
     })
 
-    let getAddresses = function(geoID) {
-      return addressData[geoID]["addresses"]
-    }
-
     let calculateDensity = function(blockIDs) {
       let unitCt = 0;
       let squareMetersCt = 0;
       let display = document.getElementById("densityValue");
       blockIDs.forEach(blockID => {
-        squareMetersCt += mapFeatures[blockID].aland;
-        unitCt += mapFeatures[blockID].units;
+        const block = mapFeatures[blockID];
+        if (!block) {
+          return;
+        }
+        squareMetersCt += Number(block.aland) || 0;
+        unitCt += Number(block.units) || 0;
       });
       if(squareMetersCt > 0){
         display.innerText = `${(unitCt * metersPerAcre)/squareMetersCt}`;
       } else {
         display.innerText = "No census blocks selected";
       }
-      if(mapFeatures !== undefined){
-        //updateList();
+      if (displayedBlockGeoid) {
+        renderBlockDetails(displayedBlockGeoid);
+      }
+    }
+
+    const formatAttributeValue = function(value) {
+      if (value === null || value === undefined || value === "" || Number.isNaN(Number(value))) {
+        return "—";
+      }
+      return String(value);
+    };
+
+    const addDetailRow = function(list, label, value) {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      if (Array.isArray(value)) {
+        if (value.length === 0) {
+          description.textContent = "—";
+        } else {
+          const addressList = document.createElement("ul");
+          addressList.className = "block-detail-addresses";
+          value.forEach(address => {
+            const item = document.createElement("li");
+            item.textContent = formatAddress(address);
+            addressList.appendChild(item);
+          });
+          description.appendChild(addressList);
+        }
+      } else {
+        description.textContent = value;
+      }
+      list.appendChild(term);
+      list.appendChild(description);
+    };
+
+    const updateUnhighlightButton = function() {
+      const button = document.getElementById("unhighlightBlockBtn");
+      if (button) {
+        button.disabled = !displayedBlockGeoid;
+      }
+    };
+
+    const renderBlockDetails = function(geoid) {
+      const status = document.getElementById("blockDetailsStatus");
+      const list = document.getElementById("blockDetailsList");
+      if (!status || !list) {
+        return;
       }
 
+      list.innerHTML = "";
+      if (!geoid || !mapFeatures[geoid]) {
+        displayedBlockGeoid = null;
+        updateUnhighlightButton();
+        status.textContent = "Search for an address to see its census block attributes.";
+        return;
+      }
+
+      const block = mapFeatures[geoid];
+      const addresses = Array.isArray(block.addresses) ? block.addresses : [];
+      displayedBlockGeoid = geoid;
+      updateUnhighlightButton();
+      status.textContent = `Census block ${geoid}`;
+      addDetailRow(list, "GEOID20", geoid);
+      addDetailRow(list, "Units", formatAttributeValue(block.units));
+      addDetailRow(list, "Land area (m²)", formatAttributeValue(block.aland));
+      addDetailRow(list, "Density (units/acre)", formatAttributeValue(block.density_per_acre));
+      addDetailRow(list, "Selected", block.selected ? "Yes" : "No");
+      addDetailRow(list, `Addresses (${addresses.length})`, addresses);
     }
 
     let addBlock = function(key) {
@@ -175,7 +329,7 @@
       })
 
       map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]]);
-      calculateDensity(selectedBlocks);    
+      calculateDensity(selectedBlocks);
     }
 
     let clearAll = function() {
@@ -185,7 +339,51 @@
 
       selectedBlocks = [];
       map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]]);
-      calculateDensity(selectedBlocks);  
+      calculateDensity(selectedBlocks);
+    }
+
+    let selectFilteredBlocks = function() {
+      const metric = document.getElementById("filterMetricSelect").value;
+      const comparison = document.getElementById("filterComparisonSelect").value;
+      const input = document.getElementById("filterThresholdInput");
+      if (!input || !input.checkValidity()) {
+        input.reportValidity();
+        return;
+      }
+      const threshold = Number(input.value);
+
+      selectedBlocks.forEach(id => {
+        if (mapFeatures[id]) {
+          mapFeatures[id].selected = false;
+        }
+      });
+      selectedBlocks = [];
+
+      Object.keys(mapFeatures).forEach(id => {
+        const value = Number(mapFeatures[id][metric]) || 0;
+        if (comparison === ">" ? value > threshold : value < threshold) {
+          addBlock(id);
+        }
+      });
+
+      map.setFilter("block-selected", ["in", ["get", "GEOID20"], ["literal", [...selectedBlocks]]]);
+      calculateDensity(selectedBlocks);
+    }
+
+    let updateFilterInputStep = function() {
+      const metric = document.getElementById("filterMetricSelect").value;
+      const input = document.getElementById("filterThresholdInput");
+      if (!metric || !input) {
+        return;
+      }
+      if (metric === "units") {
+        input.step = "1";
+        input.inputMode = "numeric";
+      } else {
+        input.step = "any";
+        input.inputMode = "decimal";
+      }
+      input.setCustomValidity("");
     }
       
     let setClickSetting = function(e) {
@@ -219,13 +417,111 @@
           zoom: 13.3, 
         });
     }
+
+    const setSearchStatus = function(message) {
+      const status = document.getElementById("addressSearchStatus");
+      if (status) {
+        status.textContent = message;
+      }
+    };
+
+    const clearAddressHighlight = function(message) {
+      if (map.getLayer("block-search-match")) {
+        map.setFilter("block-search-match", ["==", ["get", "GEOID20"], ""]);
+      }
+      if (map.getLayer("block-search-outline")) {
+        map.setFilter("block-search-outline", ["==", ["get", "GEOID20"], ""]);
+      }
+      const results = document.getElementById("addressSearchResults");
+      if (results) {
+        results.innerHTML = "";
+      }
+      renderBlockDetails(null);
+      if (message) {
+        setSearchStatus(message);
+      }
+    };
+
+    const highlightAddressMatch = function(match) {
+      if (!map.getLayer("block-search-match") || !map.getLayer("block-search-outline")) {
+        setSearchStatus("Map is still loading. Try again in a moment.");
+        return;
+      }
+      map.setFilter("block-search-match", ["==", ["get", "GEOID20"], match.geoid]);
+      map.setFilter("block-search-outline", ["==", ["get", "GEOID20"], match.geoid]);
+      if (Array.isArray(match.coordinates) && match.coordinates.length === 2) {
+        map.easeTo({ center: match.coordinates, zoom: Math.max(map.getZoom(), 16) });
+      }
+      renderBlockDetails(match.geoid);
+      setSearchStatus(`Matched "${match.label}" in census block ${match.geoid}.`);
+    };
+
+    const renderAddressResults = function(matches) {
+      const results = document.getElementById("addressSearchResults");
+      results.innerHTML = "";
+
+      matches.slice(0, 8).forEach((match, index) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "address-result-button";
+        button.textContent = `${match.label} (Block ${match.geoid})`;
+        button.addEventListener("click", () => {
+          highlightAddressMatch(match);
+        });
+        item.appendChild(button);
+        results.appendChild(item);
+
+        if (index === 0) {
+          highlightAddressMatch(match);
+        }
+      });
+    };
+
+    const searchAddress = function() {
+      const input = document.getElementById("addressSearchInput");
+      const query = normalizeText(input.value);
+
+      if (!query) {
+        clearAddressHighlight("Enter an address to highlight its census block.");
+        return;
+      }
+
+      const exactMatches = addressIndex.filter(entry => entry.searchText === query);
+      const startsWithMatches = addressIndex.filter(entry => entry.searchText.startsWith(query));
+      const containsMatches = addressIndex.filter(entry => entry.searchText.includes(query));
+      const matches = (exactMatches.length > 0 ? exactMatches : (startsWithMatches.length > 0 ? startsWithMatches : containsMatches))
+        .filter((entry, index, list) => list.findIndex(other => other.geoid === entry.geoid && other.label === entry.label) === index);
+
+      if (matches.length === 0) {
+        clearAddressHighlight(`No addresses found for "${input.value.trim()}".`);
+        return;
+      }
+
+      renderAddressResults(matches);
+      if (matches.length > 1) {
+        setSearchStatus(`Found ${matches.length} matching address${matches.length === 1 ? "" : "es"}. Showing the first match and up to 8 options.`);
+      }
+    };
     
     document.getElementById("selectAllBtn").addEventListener("click", selectAll);
     document.getElementById("clearAllBtn").addEventListener("click", clearAll);
+    document.getElementById("filterSelectBtn").addEventListener("click", selectFilteredBlocks);
+    document.getElementById("filterMetricSelect").addEventListener("change", updateFilterInputStep);
     document.getElementById("addBlockClick").addEventListener("click", setClickSetting);
     document.getElementById("subtractBlockClick").addEventListener("click", setClickSetting);
     document.getElementById("mobileControlButton").addEventListener("click", toggleMobileControls);
     document.getElementById("recenterMap").addEventListener("click", recenterMap);
+    document.getElementById("unhighlightBlockBtn").addEventListener("click", () => {
+      clearAddressHighlight("Enter an address to highlight its census block.");
+    });
+    document.getElementById("addressSearchBtn").addEventListener("click", searchAddress);
+    document.getElementById("addressSearchInput").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        searchAddress();
+      }
+    });
   </script>
 </body>
 </html>

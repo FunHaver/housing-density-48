@@ -32,8 +32,14 @@ header {
   display: none;
 }
 
-#recenterMap {
+.map-actions {
+  display: flex;
+  gap: 8px;
   margin-top: 5px;
+}
+
+.map-actions button {
+  margin-bottom: 0;
 }
 
 @media (max-width: 767px) {
@@ -57,4 +63,94 @@ header {
   .show-controls {
     height: 85vh;
   }
+}
+.filtered-selections {
+  margin-top: 20px;
+}
+
+.filtered-selections button {
+  margin-bottom: 12px;
+}
+
+.filter-selection-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.filter-selection-row input {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.filter-selection-row select {
+  margin-bottom: 0;
+}
+
+.address-search {
+  margin-top: 20px;
+}
+
+.address-search input[type="search"] {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.address-search-status {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+
+.address-search-results {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+.address-search-results li {
+  margin-bottom: 6px;
+}
+
+.address-result-button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+
+.block-details {
+  margin-top: 20px;
+}
+
+.block-details-status {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+
+.block-details-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.block-details-list dt {
+  font-weight: bold;
+}
+
+.block-details-list dd {
+  margin: 0;
+}
+
+.block-detail-addresses {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.block-detail-addresses li {
+  margin-bottom: 4px;
 }
